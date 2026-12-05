@@ -21,10 +21,10 @@ export function MapPin({ data, isSelected = false, onSelect }: MapPinProps) {
       aria-label={`${data.brand} petrol pump, ${data.distance.toFixed(1)} km away`}
       aria-pressed={isSelected}
       onClick={onSelect}
-      className={`flex h-11 min-w-28 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${
+      className={`flex h-11 min-w-24 cursor-pointer items-center justify-center gap-1 rounded-full border px-2.5 shadow-md transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176B45] sm:min-w-28 sm:gap-1.5 sm:px-3 ${
         isSelected
-          ? "border-blue-700 bg-blue-700 text-white"
-          : "border-white bg-white text-slate-800 hover:bg-blue-50"
+          ? "border-[#105437] bg-[#176B45] text-white"
+          : "border-white bg-white text-[#202923] hover:bg-[#F7F9F7]"
       }`}
     >
       <Fuel aria-hidden="true" size={16} />

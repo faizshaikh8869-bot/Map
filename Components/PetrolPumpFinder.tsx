@@ -9,30 +9,88 @@ import { MapPin } from "./mapPin";
 import type { Coordinates, PetrolPump } from "../calcDistance";
 import { filterPumpsWithinRadius } from "../calcDistance";
 
-declare const google: any;
+declare namespace google {
+  namespace maps {
+    interface LatLngLiteral {
+      lat: number;
+      lng: number;
+    }
 
-type LatLngLiteral = { lat: number; lng: number };
-type GoogleMap = any;
-type GoogleCircle = any;
-type GoogleOverlayView = any;
-type PlacesService = any;
-type PlaceResult = any;
+    interface Point {
+      x: number;
+      y: number;
+    }
 
-const INDIA_CENTER: LatLngLiteral = {
+    class LatLng {
+      constructor(lat: number, lng: number);
+    }
+
+    class Map {
+      constructor(element: HTMLElement, options: Record<string, unknown>);
+      setCenter(center: LatLngLiteral): void;
+      setZoom(zoom: number): void;
+    }
+
+    class Circle {
+      constructor(options: Record<string, unknown>);
+      setMap(map: Map | null): void;
+      setOptions(options: Record<string, unknown>): void;
+      setCenter(center: LatLngLiteral): void;
+    }
+
+    class OverlayView {
+      setMap(map: Map | null): void;
+      getPanes(): { overlayMouseTarget: HTMLElement } | null;
+      getProjection(): { fromLatLngToDivPixel(point: LatLng): Point | null };
+    }
+
+    const ControlPosition: { readonly RIGHT_CENTER: number };
+
+    interface MapsLibrary {
+      Map: typeof Map;
+    }
+
+    interface Place {
+      id: string;
+      displayName?: string;
+      formattedAddress?: string;
+      location?: LatLng;
+      rating?: number;
+    }
+
+    interface PlacesLibrary {
+      Place: {
+        searchByText(options: Record<string, unknown>): Promise<{ places: Place[] }>;
+      };
+      SearchByTextRankPreference: { readonly DISTANCE: number };
+    }
+
+    namespace places {
+      type Place = google.maps.Place;
+    }
+  }
+}
+
+const INDIA_CENTER: google.maps.LatLngLiteral = {
   lat: 20.5937,
   lng: 78.9629,
 };
 const MAX_SEARCH_RADIUS_METERS = 20_000;
 
-let mapsLibrariesPromise: Promise<void> | null = null;
+interface GoogleMapsLibraries {
+  maps: google.maps.MapsLibrary;
+  places: google.maps.PlacesLibrary;
+}
 
-function loadGoogleMaps(apiKey: string): Promise<void> {
+let mapsLibrariesPromise: Promise<GoogleMapsLibraries> | null = null;
+
+function loadGoogleMaps(apiKey: string): Promise<GoogleMapsLibraries> {
   if (!mapsLibrariesPromise) {
     setOptions({ key: apiKey, v: "weekly" });
     mapsLibrariesPromise = Promise.all([
       importLibrary("maps"),
       importLibrary("places"),
-    ]).then(() => undefined);
+    ]).then(([maps, places]) => ({ maps, places }));
   }
   return mapsLibrariesPromise;
 }
@@ -47,7 +105,7 @@ function createPumpPinOverlayClass() {
 
     constructor(
       private readonly pump: PetrolPump,
-      map: GoogleMap,
+      map: google.maps.Map,
       isSelected: boolean,
       onSelect: () => void
     ) {
@@ -79,9 +137,12 @@ function createPumpPinOverlayClass() {
     }
 
     onRemove() {
-      this.root?.unmount();
+      const root = this.root;
       this.root = null;
       this.element.remove();
+      if (root) {
+        queueMicrotask(() => root.unmount());
+      }
     }
 
     private renderPin() {
@@ -97,50 +158,38 @@ function createPumpPinOverlayClass() {
 }
 
 function searchBrand(
-  service: PlacesService,
+  placesLibrary: google.maps.PlacesLibrary,
   location: Coordinates,
-  keyword: string
-): Promise<PlaceResult[]> {
-  return new Promise((resolve, reject) => {
-    service.nearbySearch(
-      {
-        location: new google.maps.LatLng(
-          location.latitude,
-          location.longitude
-        ),
-        radius: MAX_SEARCH_RADIUS_METERS,
-        type: "gas_station",
-        keyword,
-      },
-      (
-        results: PlaceResult[] | null,
-        status: any
-      ) => {
-        if (status === google.maps.places.PlacesServiceStatus.OK) {
-          resolve(results ?? []);
-        } else if (status === google.maps.places.PlacesServiceStatus.ZERO_RESULTS) {
-          resolve([]);
-        } else {
-          reject(new Error(`Google Places search failed: ${status}.`));
-        }
-      }
-    );
-  });
+  textQuery: string
+): Promise<google.maps.places.Place[]> {
+  return placesLibrary.Place.searchByText({
+    fields: ["id", "displayName", "formattedAddress", "location", "rating"],
+    includedType: "gas_station",
+    locationBias: {
+      center: new google.maps.LatLng(location.latitude, location.longitude),
+      radius: MAX_SEARCH_RADIUS_METERS,
+    },
+    maxResultCount: 20,
+    rankPreference: placesLibrary.SearchByTextRankPreference.DISTANCE,
+    region: "IN",
+    textQuery,
+    useStrictTypeFiltering: true,
+  }).then(({ places }) => places);
 }
 
 async function findNearbyPumps(
-  service: PlacesService,
+  placesLibrary: google.maps.PlacesLibrary,
   location: Coordinates
 ): Promise<PetrolPump[]> {
   const [indianOilResults, bpclResults] = await Promise.all([
-    searchBrand(service, location, "Indian Oil petrol pump"),
-    searchBrand(service, location, "BPCL petrol pump"),
+    searchBrand(placesLibrary, location, "Indian Oil petrol pump"),
+    searchBrand(placesLibrary, location, "BPCL petrol pump"),
   ]);
   const places = new Map<string, PetrolPump>();
 
   for (const place of [...indianOilResults, ...bpclResults]) {
-    const name = place.name?.trim();
-    const coordinates = place.geometry?.location;
+    const name = place.displayName?.trim();
+    const coordinates = place.location;
     if (!name || !coordinates) continue;
 
     const normalizedName = name.toLowerCase().replace(/\s+/g, "");
@@ -152,16 +201,13 @@ async function findNearbyPumps(
           : null;
     if (!brand) continue;
 
-    const id =
-      place.place_id ??
-      `${coordinates.lat().toFixed(6)},${coordinates.lng().toFixed(6)}`;
+    const id = place.id;
     places.set(id, {
       id,
       name,
       brand,
-      address:
-        place.vicinity ?? place.formatted_address ?? "Address unavailable",
-      rating: place.rating,
+      address: place.formattedAddress ?? "Address unavailable",
+      rating: place.rating ?? undefined,
       latitude: coordinates.lat(),
       longitude: coordinates.lng(),
       distanceKm: 0,
@@ -177,10 +223,10 @@ interface PetrolPumpFinderProps {
 
 export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
   const mapElementRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<GoogleMap | null>(null);
-  const searchRadiusCircleRef = useRef<GoogleCircle | null>(null);
-  const userLocationCircleRef = useRef<GoogleCircle | null>(null);
-  const pinOverlaysRef = useRef<GoogleOverlayView[]>([]);
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const searchRadiusCircleRef = useRef<google.maps.Circle | null>(null);
+  const userLocationCircleRef = useRef<google.maps.Circle | null>(null);
+  const pinOverlaysRef = useRef<google.maps.OverlayView[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [status, setStatus] = useState<FinderStatus>(
     apiKey ? "loading-map" : "missing-key"
@@ -188,7 +234,7 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
   const [message, setMessage] = useState<string | null>(
     apiKey
       ? null
-      : "Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY and enable Maps JavaScript API and Places API."
+      : "Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY and enable Maps JavaScript API, Places API, and Places API (New)."
   );
   const [radiusKm, setRadiusKm] = useState(5);
   const radiusKmRef = useRef(radiusKm);
@@ -219,17 +265,23 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
     let cancelled = false;
 
     loadGoogleMaps(apiKey)
-      .then(() => {
+      .then(({ maps, places }) => {
         if (cancelled || !mapElementRef.current) return;
 
-        const map = new google.maps.Map(mapElementRef.current, {
+        const map = new maps.Map(mapElementRef.current, {
           center: INDIA_CENTER,
           zoom: 5,
+          cameraControl: false,
           clickableIcons: false,
           fullscreenControl: false,
           mapTypeControl: false,
+          rotateControl: false,
           streetViewControl: false,
           gestureHandling: "greedy",
+          zoomControl: true,
+          zoomControlOptions: {
+            position: google.maps.ControlPosition.RIGHT_CENTER,
+          },
         });
         mapRef.current = map;
         setMapReady(true);
@@ -256,8 +308,7 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
             map.setZoom(13);
             setStatus("searching");
 
-            const service = new google.maps.places.PlacesService(map);
-            findNearbyPumps(service, location)
+            findNearbyPumps(places, location)
               .then((nearbyPumps) => {
                 if (cancelled) return;
                 setPumps(nearbyPumps);
@@ -333,9 +384,9 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
         center,
         radius: radiusKm * 1000,
         clickable: false,
-        fillColor: "#2563eb",
+        fillColor: "#2563EB",
         fillOpacity: 0.1,
-        strokeColor: "#2563eb",
+        strokeColor: "#2563EF",
         strokeOpacity: 0.75,
         strokeWeight: 2,
       });
@@ -352,7 +403,7 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
         center,
         radius: 18,
         clickable: false,
-        fillColor: "#2563eb",
+        fillColor: "#176B45",
         fillOpacity: 1,
         strokeColor: "#ffffff",
         strokeOpacity: 1,
@@ -411,16 +462,16 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
   };
 
   return (
-    <main className="relative h-svh min-h-[560px] overflow-hidden bg-slate-100">
+    <main className="relative h-dvh min-h-[100svh] overflow-hidden bg-slate-100">
       <div
         ref={mapElementRef}
         aria-label="Interactive map showing nearby petrol pumps"
         className="absolute inset-0 bg-slate-100"
       />
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 sm:pt-[max(1.25rem,env(safe-area-inset-top))]">
-        <div className="pointer-events-auto mx-auto max-w-3xl rounded-2xl border border-white/80 bg-white/95 p-3 shadow-lg backdrop-blur sm:p-5">
-          <div className="flex items-start justify-between gap-3">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] min-[375px]:p-3 min-[375px]:pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 sm:pt-[max(1.25rem,env(safe-area-inset-top))]">
+        <div className="pointer-events-auto mx-auto max-w-3xl rounded-2xl border border-white/80 bg-white/95 p-1.5 shadow-lg backdrop-blur min-[375px]:p-2 sm:p-3 min-[601px]:p-5">
+          <div className="hidden items-start justify-between gap-3 min-[601px]:flex">
             <div className="min-w-0">
               <h1 className="text-lg font-bold tracking-tight text-slate-950 sm:text-2xl">
                 Petrol pumps nearby
@@ -429,22 +480,21 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
                 Indian Oil and BPCL · {statusSummary}
               </p>
             </div>
-            <span className="mt-0.5 flex shrink-0 items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 sm:px-3 sm:text-xs">
+            <span className="mt-0.5 flex shrink-0 items-center gap-1.5 rounded-full bg-[#EAF2ED] px-2.5 py-1.5 text-[11px] font-semibold text-[#176B45] sm:px-3 sm:text-xs">
               <span
-                className={`h-2 w-2 rounded-full ${
-                  status === "ready"
+                className={`h-2 w-2 rounded-full ${status === "ready"
                     ? "bg-emerald-500"
                     : status === "error" ||
-                        status === "location-error" ||
-                        status === "missing-key"
+                      status === "location-error" ||
+                      status === "missing-key"
                       ? "bg-rose-500"
                       : "animate-pulse bg-amber-500"
-                }`}
+                  }`}
               />
               {status === "ready" ? "Live results" : "Finder"}
             </span>
           </div>
-          <div className="mt-3 sm:mt-4">
+          <div className="mt-0 min-[601px]:mt-4">
             <Distance
               selectedDistance={radiusKm}
               onDistanceChange={handleDistanceChange}
@@ -453,8 +503,8 @@ export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
         </div>
       </header>
 
-      <section className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <div className="pointer-events-auto mx-auto max-w-3xl">
+      <section className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] min-[375px]:p-3 min-[375px]:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="pointer-events-auto mx-auto max-w-2xl">
           <Location
             pump={selectedPump}
             status={status}
