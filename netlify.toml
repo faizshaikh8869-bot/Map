@@ -1,0 +1,6 @@
+# The Google Maps JavaScript API key is a browser key: it is intentionally
+# sent to the client (Maps JS cannot work otherwise) and must be protected by
+# HTTP-referrer and API restrictions in Google Cloud Console instead.
+# Tell Netlify secrets scanning that its presence in build output is expected.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "GOOGLE_MAPS_API_KEY"
