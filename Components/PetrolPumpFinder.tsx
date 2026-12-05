@@ -9,68 +9,6 @@ import { MapPin } from "./mapPin";
 import type { Coordinates, PetrolPump } from "../calcDistance";
 import { filterPumpsWithinRadius } from "../calcDistance";
 
-declare namespace google {
-  namespace maps {
-    interface LatLngLiteral {
-      lat: number;
-      lng: number;
-    }
-
-    interface Point {
-      x: number;
-      y: number;
-    }
-
-    class LatLng {
-      constructor(lat: number, lng: number);
-    }
-
-    class Map {
-      constructor(element: HTMLElement, options: Record<string, unknown>);
-      setCenter(center: LatLngLiteral): void;
-      setZoom(zoom: number): void;
-    }
-
-    class Circle {
-      constructor(options: Record<string, unknown>);
-      setMap(map: Map | null): void;
-      setOptions(options: Record<string, unknown>): void;
-      setCenter(center: LatLngLiteral): void;
-    }
-
-    class OverlayView {
-      setMap(map: Map | null): void;
-      getPanes(): { overlayMouseTarget: HTMLElement } | null;
-      getProjection(): { fromLatLngToDivPixel(point: LatLng): Point | null };
-    }
-
-    const ControlPosition: { readonly RIGHT_CENTER: number };
-
-    interface MapsLibrary {
-      Map: typeof Map;
-    }
-
-    interface Place {
-      id: string;
-      displayName?: string;
-      formattedAddress?: string;
-      location?: LatLng;
-      rating?: number;
-    }
-
-    interface PlacesLibrary {
-      Place: {
-        searchByText(options: Record<string, unknown>): Promise<{ places: Place[] }>;
-      };
-      SearchByTextRankPreference: { readonly DISTANCE: number };
-    }
-
-    namespace places {
-      type Place = google.maps.Place;
-    }
-  }
-}
-
 const INDIA_CENTER: google.maps.LatLngLiteral = {
   lat: 20.5937,
   lng: 78.9629,
