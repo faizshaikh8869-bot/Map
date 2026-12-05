@@ -20,6 +20,18 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Petrol pump finder
+
+The map uses the Google Maps JavaScript API and Google Places API (Legacy) to find Indian Oil and BPCL petrol pumps. Create a Google Maps API key with billing enabled and both APIs enabled, then add it to `.env.local`:
+
+```env
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-restricted-browser-key
+```
+
+Restrict the key to your application’s website/referrers and the required Maps JavaScript API and Places API. Restart the development server after adding the key. The browser also needs location permission, and geolocation requires HTTPS outside localhost.
+
+The finder requests nearby results once within 20 km, then filters those results locally for the selected 1, 2, 5, 10, 15, or 20 km radius. Exact pump coverage and data quality depend on Google Places results; this finder does not yet use a dedicated Indian Oil or BPCL station feed.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
