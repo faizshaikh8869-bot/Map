@@ -30,16 +30,19 @@ function loadGoogleMaps(apiKey: string): Promise<GoogleMapsLibraries> {
   if (!mapsLibrariesPromise) {
     setOptions({ key: apiKey, v: "weekly" });
 
-    mapsLibrariesPromise = Promise.all([
+    const promise = Promise.all([
       importLibrary("maps"),
       importLibrary("places"),
     ]).then(([maps, places]) => ({
-      maps: maps as google.maps.MapsLibrary,
-      places: places as google.maps.PlacesLibrary,
+      maps,
+      places,
     }));
+
+    mapsLibrariesPromise =
+      promise as unknown as Promise<GoogleMapsLibraries>;
   }
 
-  return mapsLibrariesPromise;
+  return mapsLibrariesPromise!;
 }
 
 function createPumpPinOverlayClass() {
