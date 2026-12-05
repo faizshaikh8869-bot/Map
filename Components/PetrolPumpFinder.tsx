@@ -75,11 +75,6 @@ function createPumpPinOverlayClass() {
       this.element.remove();
     }
 
-    update(isSelected: boolean) {
-      this.isSelected = isSelected;
-      this.renderPin();
-    }
-
     private renderPin() {
       this.root?.render(
         <MapPin
