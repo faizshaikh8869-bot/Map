@@ -9,7 +9,16 @@ import { MapPin } from "./mapPin";
 import type { Coordinates, PetrolPump } from "../calcDistance";
 import { filterPumpsWithinRadius } from "../calcDistance";
 
-const INDIA_CENTER: google.maps.LatLngLiteral = {
+declare const google: any;
+
+type LatLngLiteral = { lat: number; lng: number };
+type GoogleMap = any;
+type GoogleCircle = any;
+type GoogleOverlayView = any;
+type PlacesService = any;
+type PlaceResult = any;
+
+const INDIA_CENTER: LatLngLiteral = {
   lat: 20.5937,
   lng: 78.9629,
 };
@@ -38,7 +47,7 @@ function createPumpPinOverlayClass() {
 
     constructor(
       private readonly pump: PetrolPump,
-      map: google.maps.Map,
+      map: GoogleMap,
       isSelected: boolean,
       onSelect: () => void
     ) {
@@ -88,10 +97,10 @@ function createPumpPinOverlayClass() {
 }
 
 function searchBrand(
-  service: google.maps.places.PlacesService,
+  service: PlacesService,
   location: Coordinates,
   keyword: string
-): Promise<google.maps.places.PlaceResult[]> {
+): Promise<PlaceResult[]> {
   return new Promise((resolve, reject) => {
     service.nearbySearch(
       {
@@ -103,7 +112,10 @@ function searchBrand(
         type: "gas_station",
         keyword,
       },
-      (results, status) => {
+      (
+        results: PlaceResult[] | null,
+        status: any
+      ) => {
         if (status === google.maps.places.PlacesServiceStatus.OK) {
           resolve(results ?? []);
         } else if (status === google.maps.places.PlacesServiceStatus.ZERO_RESULTS) {
@@ -117,7 +129,7 @@ function searchBrand(
 }
 
 async function findNearbyPumps(
-  service: google.maps.places.PlacesService,
+  service: PlacesService,
   location: Coordinates
 ): Promise<PetrolPump[]> {
   const [indianOilResults, bpclResults] = await Promise.all([
@@ -165,10 +177,10 @@ interface PetrolPumpFinderProps {
 
 export function PetrolPumpFinder({ apiKey }: PetrolPumpFinderProps) {
   const mapElementRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const searchRadiusCircleRef = useRef<google.maps.Circle | null>(null);
-  const userLocationCircleRef = useRef<google.maps.Circle | null>(null);
-  const pinOverlaysRef = useRef<google.maps.OverlayView[]>([]);
+  const mapRef = useRef<GoogleMap | null>(null);
+  const searchRadiusCircleRef = useRef<GoogleCircle | null>(null);
+  const userLocationCircleRef = useRef<GoogleCircle | null>(null);
+  const pinOverlaysRef = useRef<GoogleOverlayView[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [status, setStatus] = useState<FinderStatus>(
     apiKey ? "loading-map" : "missing-key"
