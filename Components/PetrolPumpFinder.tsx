@@ -238,7 +238,7 @@ export function PetrolPumpFinder({
   const [message, setMessage] = useState<string | null>(
     apiKey
       ? null
-      : "Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY and enable Maps JavaScript API, Places API, and Places API (New)."
+      : "Set GOOGLE_MAPS_API_KEY and enable Maps JavaScript API, Places API, and Places API (New)."
   );
 
   const [radiusKm, setRadiusKm] = useState(5);

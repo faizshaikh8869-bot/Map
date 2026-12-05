@@ -19,7 +19,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 The map uses the Google Maps JavaScript API and Places API (New) text search to find Indian Oil and BPCL petrol pumps. Create a Google Maps API key with billing enabled and the Maps JavaScript API, Places API, and Places API (New) enabled, then add it to `.env.local`:
 
 ```env
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your-restricted-browser-key
+GOOGLE_MAPS_API_KEY=your-restricted-browser-key
 ```
 
 Restrict the key to your application’s website/referrers and the required APIs. Restart the development server after adding the key. The browser also needs location permission, and geolocation requires HTTPS outside localhost.
